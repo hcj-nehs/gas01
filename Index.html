@@ -1,0 +1,120 @@
+<!DOCTYPE html> <!-- 告訴瀏覽器：這是一份 HTML 網頁 -->
+<html lang="zh-Hant"> <!-- 網頁從這裡開始，語言是繁體中文 -->
+<head> <!-- head 放設定，不會直接顯示在畫面上 -->
+  <meta charset="UTF-8"> <!-- 使用 UTF-8 編碼，中文才不會變亂碼 -->
+  <style> /* style 裡面是 CSS，負責外觀 */
+    /* 整個頁面：最寬 480px，左右置中，留一點邊距，使用沒有襯線的字型 */
+    body { max-width: 480px; margin: 24px auto; padding: 0 16px; font-family: sans-serif; }
+    /* 大標題的顏色，# 後面是色碼 */
+    h1 { color: #1B7F5C; }
+    /* 輸入框、選單、按鈕共用：寬度填滿、內距 12px、下方留空、字大小 16px */
+    input, select, button { box-sizing: border-box; width: 100%; padding: 12px; margin-bottom: 10px; font-size: 16px; }
+    /* 按鈕：白色字、綠色底、沒有邊框、圓角 6px */
+    button { color: white; background: #1B7F5C; border: 0; border-radius: 6px; }
+    /* 每一則留言：下方留空，太長的字會自動換行 */
+    li { margin-bottom: 8px; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body> <!-- body 裡的內容會顯示在畫面上 -->
+  <h1>侯小健_班級留言板</h1> <!-- h1 是大標題 -->
+  <!-- id 是元件的名字，讓程式找得到它；maxlength 限制字數；placeholder 是灰色提示字 -->
+  <input id="nameInput" maxlength="10" placeholder="暱稱">
+  <!-- 第二個輸入框，用來填留言 -->
+  <input id="textInput" maxlength="50" placeholder="想說的話">
+  <!-- onclick 表示按下按鈕時，執行下面的 send 函式 -->
+  <button id="sendButton" onclick="send()">送出</button>
+  <p id="status"></p> <!-- 空的段落，用來顯示提示訊息 -->
+  <ul id="list"></ul> <!-- 空的清單，留言會放進這裡 -->
+
+  <script>
+    // 從這裡開始是 JavaScript，負責讓網頁動起來
+
+    // find：用 id 找到網頁上的元件，因為常用到，所以寫成短短的函式
+    function find(id) {
+      // document 是整個網頁，getElementById 是「用 id 找元件」
+      return document.getElementById(id);
+    }
+
+    // send：按下「送出」時執行
+    function send() {
+      // value 是輸入框裡的文字，trim() 去掉前後空白
+      const name = find('nameInput').value.trim();
+      // 用同樣的方法拿到留言
+      const text = find('textInput').value.trim();
+
+      // 如果暱稱或留言是空的
+      if (name === '' || text === '') {
+        // textContent 是元件顯示的文字，把它換成提醒
+        find('status').textContent = '暱稱和留言都要填';
+        // 離開函式，不送出
+        return;
+      }
+
+      // 告訴使用者正在處理
+      find('status').textContent = '傳送中…';
+      // disabled = true 讓按鈕暫時不能按，避免重複送出
+      find('sendButton').disabled = true;
+      // google.script.run 是前端通往後端的橋，請後端執行函式
+      google.script.run
+        // 如果成功，就執行 sent，並把後端回傳的資料交給它
+        .withSuccessHandler(sent)
+        // 如果失敗，就執行 showError
+        .withFailureHandler(showError)
+        // 要執行的是後端的 addMessage，名稱要和 程式碼.gs 一模一樣
+        .addMessage(name, text);
+    }
+
+    // addLine：在清單加上一行留言
+    function addLine(name, text) {
+      // 建立一個新的清單項目 li，這時候還沒放到畫面上
+      const line = document.createElement('li');
+      // 用 + 把暱稱、冒號和留言接成一句話，放進 li
+      line.textContent = name + '：' + text;
+      // append 把 li 放到清單的最後面，畫面上就看得到了
+      find('list').append(line);
+    }
+
+    // sent：留言存好之後執行，rows 是後端回傳的二維陣列
+    function sent(rows) {
+      // 清空留言輸入框
+      find('textInput').value = '';
+      // 用最新資料更新畫面
+      showMessages(rows);
+    }
+
+    // showMessages：把所有留言顯示出來
+    function showMessages(rows) {
+      // 清掉「傳送中」或「讀取中」
+      find('status').textContent = '';
+      // 讓按鈕可以再按
+      find('sendButton').disabled = false;
+      // 先清空舊清單，不然留言會重複出現
+      find('list').textContent = '';
+      // 從 rows 一次拿出一列，取名叫 row，直到全部拿完
+      for (const row of rows) {
+        // row[0] 是時間，row[1] 是暱稱，row[2] 是留言
+        addLine(row[1], row[2]);
+      }
+    }
+
+    // showError：後端出錯時執行，error 裡有錯誤的內容
+    function showError(error) {
+      // error.message 就是後端 throw 出來的那段文字
+      find('status').textContent = '失敗：' + error.message;
+      // 讓按鈕可以再按，使用者才能重試
+      find('sendButton').disabled = false;
+    }
+
+    // 下面的程式不在函式裡，所以網頁一打開就會執行
+    find('status').textContent = '讀取中…';
+    // 請後端把目前的留言送過來
+    google.script.run
+      // 成功時，用 showMessages 顯示留言
+      .withSuccessHandler(showMessages)
+      // 失敗時，用 showError 顯示原因
+      .withFailureHandler(showError)
+      // 要執行的是後端的 getMessages
+      .getMessages();
+  </script>
+</body>
+</html>
